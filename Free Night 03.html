@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Dinner  Scheduler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-blue-900 text-white font-sans">
+    <div class="container mx-auto p-6 max-w-4xl">
+        <h1 class="text-4xl font-bold text-center mb-8">Games/Dinner Night Scheduler</h1>
+        
+        <!-- Common Free Dates -->
+        <div class="mb-10 bg-blue-800 p-6 rounded-lg shadow-lg">
+            <h2 class="text-2xl font-semibold mb-4">Everyone's Free Dates</h2>
+            <ul id="commonDates" class="list-disc pl-6 text-yellow-400"></ul>
+        </div>
+
+        <!-- Members Without Availability -->
+        <div class="mb-10 bg-blue-800 p-6 rounded-lg shadow-lg">
+            <h2 class="text-2xl font-semibold mb-4">Members Who Haven't Provided Availability</h2>
+            <ul id="missingMembers" class="list-disc pl-6"></ul>
+        </div>
+
+        <!-- Family Member Selection -->
+        <div class="mb-10">
+            <label for="familyMember" class="block text-xl font-medium mb-3">Select Family Group:</label>
+            <select id="familyMember" class="w-full p-3 bg-blue-700 text-white border border-blue-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Select a family group</option>
+                <option value="Sofie & Taylor">Sofie & Taylor</option>
+                <option value="Lucy & Gary">Lucy & Gary</option>
+                <option value="Hannah & Hugo">Hannah & Hugo</option>
+                <option value="Chloe & Oscar">Chloe & Oscar</option>
+            </select>
+        </div>
+
+        <!-- Date Selection -->
+        <div id="dateSelection" class="hidden mb-10 bg-blue-800 p-6 rounded-lg shadow-lg">
+            <h2 class="text-2xl font-semibold mb-4">Select Available Fridays and Saturdays</h2>
+            <div id="datesContainer" class="flex flex-col gap-3"></div>
+            <button id="saveDates" class="mt-6 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-500 transition duration-200">Save Availability</button>
+        </div>
+
+        <!-- Clear Data Button -->
+        <div class="mb-10">
+            <button id="clearData" class="bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-500 transition duration-200">Clear All Data</button>
+        </div>
+    </div>
+
+    <script>
+        // Generate Fridays and Saturdays for the next two months
+        function getFutureDates() {
+            const dates = [];
+            const today = new Date();
+            const twoMonthsLater = new Date(today);
+            twoMonthsLater.setMonth(today.getMonth() + 2);
+
+            for (let d = new Date(today); d <= twoMonthsLater; d.setDate(d.getDate() + 1)) {
+                if (d.getDay() === 5 || d.getDay() === 6) { // Friday or Saturday
+                    dates.push(new Date(d));
+                }
+            }
+            return dates.sort((a, b) => a - b); // Sort from earliest to latest
+        }
+
+        // Format date as "Day Name, Date, Month, Year"
+        function formatDate(date) {
+            const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            return `${days[date.getDay()]}, ${date.getDate()}, ${months[date.getMonth()]}, ${date.getFullYear()}`;
+        }
+
+        // Load or initialize availability data
+        let availability = JSON.parse(localStorage.getItem('familyAvailability')) || {
+            "Sofie & Taylor": [], 
+            "Lucy & Gary": [], 
+            "Hannah & Hugo": [], 
+            "Chloe & Oscar": []
+        };
+
+        // Ensure all members exist in availability
+        const requiredMembers = ['Sofie & Taylor', 'Lucy & Gary', 'Hannah & Hugo', 'Chloe & Oscar'];
+        requiredMembers.forEach(member => {
+            if (!availability[member]) {
+                availability[member] = [];
+            }
+        });
+
+        // Populate family member dropdown
+        function populateFamilyMembers() {
+            const familyMemberSelect = document.getElementById('familyMember');
+            const members = Object.keys(availability);
+
+            familyMemberSelect.innerHTML = '<option value="">Select a family group</option>' + 
+                members.map(member => `<option value="${member}">${member}</option>`).join('');
+        }
+
+        // Populate dates for selection
+        function populateDates() {
+            const datesContainer = document.getElementById('datesContainer');
+            const dates = getFutureDates();
+            datesContainer.innerHTML = '';
+
+            dates.forEach((date, index) => {
+                const dateStr = date.toISOString().split('T')[0];
+                const label = formatDate(date);
+                const div = document.createElement('div');
+                div.innerHTML = `
+                    <label class="flex items-center">
+                        <input type="checkbox" value="${dateStr}" class="mr-3 h-5 w-5 text-blue-500">
+                        <span class="text-white">${label}</span>
+                    </label>
+                `;
+                datesContainer.appendChild(div);
+
+                // Add horizontal line after Saturday
+                if (date.getDay() === 6) {
+                    const hr = document.createElement('hr');
+                    hr.className = 'my-3 border-blue-600';
+                    datesContainer.appendChild(hr);
+                }
+            });
+        }
+
+        // Update common free dates
+        function updateCommonDates() {
+            const dates = getFutureDates();
+            const commonDates = dates.filter(date => {
+                const dateStr = date.toISOString().split('T')[0];
+                return Object.values(availability).every(memberDates => 
+                    memberDates.includes(dateStr));
+            });
+
+            const commonDatesList = document.getElementById('commonDates');
+            commonDatesList.innerHTML = commonDates.length > 0 
+                ? commonDates.map(date => `<li>${formatDate(date)}</li>`).join('')
+                : '<li>No dates where everyone is free.</li>';
+        }
+
+        // Update members who haven't provided availability
+        function updateMissingMembers() {
+            const missingMembersList = document.getElementById('missingMembers');
+            const missingMembers = Object.keys(availability).filter(member => 
+                availability[member].length === 0);
+            
+            missingMembersList.innerHTML = missingMembers.length > 0 
+                ? missingMembers.map(member => `<li>${member}</li>`).join('')
+                : '<li>All members have provided availability.</li>';
+        }
+
+        // Handle family member selection
+        document.getElementById('familyMember').addEventListener('change', (e) => {
+            const member = e.target.value;
+            if (member) {
+                document.getElementById('dateSelection').classList.remove('hidden');
+                populateDates();
+                
+                // Load existing selections
+                const checkboxes = document.querySelectorAll('#datesContainer input[type="checkbox"]');
+                checkboxes.forEach(checkbox => {
+                    checkbox.checked = availability[member].includes(checkbox.value);
+                });
+            } else {
+                document.getElementById('dateSelection').classList.add('hidden');
+            }
+        });
+
+        // Handle saving availability
+        document.getElementById('saveDates').addEventListener('click', () => {
+            const member = document.getElementById('familyMember').value;
+            if (!member) {
+                alert('Please select a family group.');
+                return;
+            }
+
+            const selectedDates = Array.from(document.querySelectorAll('#datesContainer input[type="checkbox"]:checked'))
+                .map(input => input.value);
+            
+            availability[member] = selectedDates;
+            localStorage.setItem('familyAvailability', JSON.stringify(availability));
+            updateCommonDates();
+            updateMissingMembers();
+            alert('Availability saved!');
+        });
+
+        // Handle clear data
+        document.getElementById('clearData').addEventListener('click', () => {
+            localStorage.removeItem('familyAvailability');
+            availability = { 
+                "Sofie & Taylor": [], 
+                "Lucy & Gary": [], 
+                "Hannah & Hugo": [], 
+                "Chloe & Oscar": []
+            };
+            populateFamilyMembers();
+            updateCommonDates();
+            updateMissingMembers();
+            alert('All data cleared!');
+        });
+
+        // Initialize on page load
+        populateFamilyMembers();
+        updateCommonDates();
+        updateMissingMembers();
+    </script>
+</body>
+</html>
